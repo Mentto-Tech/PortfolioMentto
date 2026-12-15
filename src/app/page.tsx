@@ -4,7 +4,7 @@ import { LayoutDashboard, Rocket, Users, CalendarCheck, FileText, FlaskConical, 
 import { Nav, Footer } from "@/components/site-chrome";
 import HomeCTAForm from "./home-cta-form";
 import FAQAccordion from "./faq-accordion";
-// import QuizDiagnostico from "./quiz-diagnostico";
+import QuizDiagnostico from "./quiz-diagnostico";
 import "./home.css";
 
 /* ============================================================
@@ -165,7 +165,7 @@ function Hero() {
               projetos de pesquisa e inovação.
             </p>
             <div className="home-hero-ctas">
-              <Link href="#contato" className="home-hero-cta-primary">
+              <Link href="#diagnostico-rapido" className="home-hero-cta-primary">
                 Peça um diagnóstico
               </Link>
               <Link href="#o-que-trava" className="home-hero-cta-secondary">
@@ -338,7 +338,7 @@ function MetodoRota() {
 // ── POR ONDE ENTRA ──────────────────────────────────────────
 function PorOndeEntra() {
   return (
-    <section className="home-entrada-section">
+    <section id="solucoes" className="home-entrada-section">
       <div className="container-mentto">
         <div className="home-entrada-header">
           <span className="home-section-tag home-section-tag--light-red">Por onde a Mentto entra</span>
@@ -579,7 +579,7 @@ function Cases() {
             <p className="home-cases-cta-title">Quer saber como isso funcionaria no seu caso?</p>
             <p className="home-cases-cta-sub">Conte a situação e a gente volta com uma leitura do seu momento.</p>
           </div>
-          <Link href="#contato" className="home-cases-cta-btn">Pedir um diagnóstico</Link>
+          <Link href="#diagnostico-rapido" className="home-cases-cta-btn">Pedir um diagnóstico</Link>
         </div>
       </div>
     </section>
@@ -797,6 +797,7 @@ export default function Home() {
         <Hero />
         <Logos />
         <OQueTrava />
+        <QuizDiagnostico />
         <MetodoRota />
         <PorOndeEntra />
         <PorQueMentto />
@@ -806,7 +807,6 @@ export default function Home() {
         <Time />
         <FAQ />
         <TambemFazParte />
-        {/* <QuizDiagnostico /> */}
         <CTA />
       </main>
       <Footer />

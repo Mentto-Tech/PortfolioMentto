@@ -1,363 +1,479 @@
-// "use client";
+"use client";
 
-// import { useState } from "react";
-// import { HelpCircle, CheckCircle2, ChevronRight, RotateCcw, ArrowRight, Loader2 } from "lucide-react";
-// import Link from "next/link";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Lightbulb,
+  ListChecks,
+  MailCheck,
+  RotateCcw,
+  Search,
+  Sparkles,
+} from "lucide-react";
+import "./quiz-diagnostico.css";
+import { QUIZ_FORM_COPY, QUIZ_QUESTIONS, QUIZ_TOTAL } from "@/lib/quiz-data";
+import type { QuizAnswers } from "@/lib/quiz-data";
+import {
+  computeQuizResult,
+  formatPlacar,
+  formatRespostas,
+} from "@/lib/quiz-score";
+import type { QuizResult } from "@/lib/quiz-score";
 
-// /**
-//  * ============================================================
-//  * PERGUNTAS E RESPOSTAS DO QUIZ (DIAGNÓSTICO RÁPIDO)
-//  * 
-//  * Adicione ou modifique perguntas e opções de resposta abaixo.
-//  * Cada opção pode opcionalmente apontar para um produto da Mentto 
-//  * ("ROTA", "PONTE", "MERGULHO" ou "MENTTO TECH LAB").
-//  * ============================================================
-//  */
-// export interface QuizOption {
-//   id: string;
-//   text: string;
-//   description?: string;
-//   productRecommendation?: "ROTA" | "PONTE" | "MERGULHO" | "MENTTO TECH LAB";
-// }
+type Stage = "intro" | "question" | "analyzing" | "result" | "success";
+type SubmitStatus = "idle" | "loading" | "error";
 
-// export interface QuizQuestion {
-//   id: number;
-//   title: string;
-//   subtitle?: string;
-//   options: QuizOption[];
-// }
+const ANALYZING_MS = 2000;
 
-// export const QUIZ_QUESTIONS: QuizQuestion[] = [
-//   {
-//     id: 1,
-//     title: "Qual é o principal desafio atual da sua organização ou projeto?",
-//     subtitle: "Selecione a opção que melhor descreve o seu momento.",
-//     options: [
-//       {
-//         id: "q1_a",
-//         text: "Alinhar a estratégia da empresa e garantir a execução contínua com a liderança",
-//         description: "As decisões saem da reunião mas acabam morrendo na rotina semanal sem acompanhamento.",
-//         productRecommendation: "ROTA",
-//       },
-//       {
-//         id: "q1_b",
-//         text: "Organizar e gerir a governança de um projeto de pesquisa ou inovação tecnológica",
-//         description: "Envolve várias instituições, docentes, parceiros e prazos rigorosos de entregáveis.",
-//         productRecommendation: "PONTE",
-//       },
-//       {
-//         id: "q1_c",
-//         text: "Destravar um tema específico com a equipe em uma imersão focada",
-//         description: "Queremos fazer um alinhamento rápido (1 a 2 dias) sobre OKRs, governança ou planejamento.",
-//         productRecommendation: "MERGULHO",
-//       },
-//       {
-//         id: "q1_d",
-//         text: "Desenvolver uma solução digital, automação, IA ou MVP rápido",
-//         description: "Precisamos transformar uma ideia em tecnologia ou protótipo funcional para testes.",
-//         productRecommendation: "MENTTO TECH LAB",
-//       },
-//     ],
-//   },
-//   {
-//     id: 2,
-//     title: "Qual o nível de acompanhamento e velocidade de entrega que você procura?",
-//     subtitle: "Escolha o formato de atuação ideal para o seu ritmo.",
-//     options: [
-//       {
-//         id: "q2_a",
-//         text: "Acompanhamento recorrente ao longo de todo o ano",
-//         description: "Queremos uma consultoria de gestão com ritos mensais e cadência constante de execução.",
-//         productRecommendation: "ROTA",
-//       },
-//       {
-//         id: "q2_b",
-//         text: "Gestão focada em cronograma de projeto de inovação/pesquisa",
-//         description: "Garantir prestação de contas, maturidade tecnológica e alinhamento de entregas.",
-//         productRecommendation: "PONTE",
-//       },
-//       {
-//         id: "q2_c",
-//         text: "Workshop / Imersão presencial intensiva de curto prazo",
-//         description: "Resolver uma pendência específica em 1 ou 2 dias práticos com entregáveis na mão.",
-//         productRecommendation: "MERGULHO",
-//       },
-//     ],
-//   },
-// ];
+declare global {
+  interface Window {
+    dataLayer?: Record<string, unknown>[];
+  }
+}
 
-// interface ProductInfo {
-//   title: string;
-//   tagline: string;
-//   description: string;
-//   badgeColor: string;
-//   textColor?: string;
-//   link: string;
-// }
+function trackQuizEvent(event: string, params: Record<string, unknown>) {
+  if (typeof window === "undefined") return;
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({ event, ...params });
+  window.dispatchEvent(new CustomEvent(event, { detail: params }));
+}
 
-// // Detalhes dos produtos para exibição no resultado
-// const PRODUCTS_INFO: Record<"ROTA" | "PONTE" | "MERGULHO" | "MENTTO TECH LAB", ProductInfo> = {
-//   ROTA: {
-//     title: "ROTA — Gestão de Estratégia e Negócio",
-//     tagline: "Consultoria estratégica com acompanhamento contínuo",
-//     description: "Construímos a rota com a sua liderança e ficamos do lado o ano inteiro para garantir que o combinado seja cumprido.",
-//     badgeColor: "#083D5F",
-//     link: "/estrategia-e-negocio",
-//   },
-//   PONTE: {
-//     title: "PONTE — Projetos de Pesquisa e Inovação",
-//     tagline: "Gestão de projetos de alta complexidade tecnológica",
-//     description: "Governança, prestação de contas e sincronia entre pesquisa, empresas parceiras e órgãos financiadores.",
-//     badgeColor: "#FFC300",
-//     textColor: "#333",
-//     link: "/pesquisa-e-inovacao",
-//   },
-//   MERGULHO: {
-//     title: "MERGULHO — Imersão Temática",
-//     tagline: "Workshops intensivos de 1 a 2 dias com o seu time",
-//     description: "Para destravar um gargalo específico na prática (planejamento, OKRs, governança, IA) sem compromisso longo inicial.",
-//     badgeColor: "#C25D44",
-//     link: "/mergulho",
-//   },
-//   "MENTTO TECH LAB": {
-//     title: "Mentto Tech Lab — P&D e Soluções Digitais",
-//     tagline: "Desenvolvimento rápido de protótipos e IA",
-//     description: "Para transformar a sua ideia em MVP ou ferramenta funcional com agilidade.",
-//     badgeColor: "#107F8D",
-//     link: "/tech-lab",
-//   },
-// };
+export default function QuizDiagnostico() {
+  const [stage, setStage] = useState<Stage>("intro");
+  const [step, setStep] = useState(0);
+  const [answers, setAnswers] = useState<QuizAnswers>({});
+  const [result, setResult] = useState<QuizResult | null>(null);
+  const [submitStatus, setSubmitStatus] = useState<SubmitStatus>("idle");
 
-// export default function QuizDiagnostico() {
-//   const [currentStep, setCurrentStep] = useState<number>(0);
-//   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
-//   const [isCompleted, setIsCompleted] = useState<boolean>(false);
-//   const [isLoading, setIsLoading] = useState<boolean>(false);
-//   const [recommendationResult, setRecommendationResult] = useState<keyof typeof PRODUCTS_INFO>("ROTA");
+  const currentQuestion = QUIZ_QUESTIONS[step];
+  const currentSelection = answers[currentQuestion.code];
+  const isLastStep = step === QUIZ_TOTAL - 1;
+  const progressPct = Math.round(((step + 1) / QUIZ_TOTAL) * 100);
 
-//   const currentQuestion = QUIZ_QUESTIONS[currentStep];
+  useEffect(() => {
+    if (stage !== "analyzing") return;
+    const timer = window.setTimeout(() => setStage("result"), ANALYZING_MS);
+    return () => window.clearTimeout(timer);
+  }, [stage]);
 
-//   const handleSelectOption = (optionId: string) => {
-//     setSelectedAnswers((prev) => ({
-//       ...prev,
-//       [currentQuestion.id]: optionId,
-//     }));
-//   };
+  const handleSelect = (optionCode: string) => {
+    setAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.code]: optionCode,
+    }));
+  };
 
-//   const handleNext = async () => {
-//     if (currentStep < QUIZ_QUESTIONS.length - 1) {
-//       setCurrentStep((prev) => prev + 1);
-//     } else {
-//       // Último passo: consultar a IA
-//       setIsLoading(true);
-      
-//       const qaList = QUIZ_QUESTIONS.map((q) => {
-//         const optionId = selectedAnswers[q.id];
-//         const option = q.options.find(o => o.id === optionId);
-//         return {
-//           question: q.title,
-//           answer: option ? option.text : "Não respondido",
-//         };
-//       });
+  const handleNext = () => {
+    if (!currentSelection) return;
+    if (!isLastStep) {
+      setStep((prev) => prev + 1);
+      return;
+    }
+    setResult(computeQuizResult(answers));
+    setStage("analyzing");
+  };
 
-//       try {
-//         const response = await fetch("/api/diagnostico", {
-//           method: "POST",
-//           headers: { "Content-Type": "application/json" },
-//           body: JSON.stringify({ qaList }),
-//         });
-        
-//         if (response.ok) {
-//           const data = await response.json();
-//           if (data.recommendation && PRODUCTS_INFO[data.recommendation as keyof typeof PRODUCTS_INFO]) {
-//             setRecommendationResult(data.recommendation as keyof typeof PRODUCTS_INFO);
-//           }
-//         }
-//       } catch (error) {
-//         console.error("Erro ao obter diagnóstico da IA:", error);
-//       } finally {
-//         setIsLoading(false);
-//         setIsCompleted(true);
-//       }
-//     }
-//   };
+  const handlePrev = () => {
+    if (step > 0) setStep((prev) => prev - 1);
+  };
 
-//   const handlePrev = () => {
-//     if (currentStep > 0) {
-//       setCurrentStep((prev) => prev - 1);
-//     }
-//   };
+  const handleReset = () => {
+    setAnswers({});
+    setStep(0);
+    setResult(null);
+    setSubmitStatus("idle");
+    setStage("question");
+  };
 
-//   const handleReset = () => {
-//     setCurrentStep(0);
-//     setSelectedAnswers({});
-//     setIsCompleted(false);
-//     setRecommendationResult("ROTA");
-//   };
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!result) return;
+    setSubmitStatus("loading");
 
-//   const currentSelectionId = selectedAnswers[currentQuestion?.id];
-//   const recommendation = PRODUCTS_INFO[recommendationResult];
+    const form = e.currentTarget;
+    const data = Object.fromEntries(new FormData(form)) as Record<
+      string,
+      string
+    >;
 
-//   return (
-//     <section id="diagnostico-rapido" className="py-20 bg-[#083D5F]/5 border-y border-[#083D5F]/10">
-//       <div className="container-mentto">
-//         {/* Cabeçalho da Seção */}
-//         <div className="text-center max-w-3xl mx-auto mb-12">
-//           <span className="home-section-tag home-section-tag--light-yellow inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-[#FFC300]/20 !text-black border border-[#FFC300]/40" style={{ color: '#000000' }}>
-//             Diagnóstico Rápido
-//           </span>
-//           <h2 className="mt-4 font-heading font-bold text-3xl md:text-4xl text-[#083D5F] leading-tight">
-//             Descubra qual a solução ideal para o seu momento
-//           </h2>
-//           <p className="mt-3 text-[#333]/80 text-base md:text-lg leading-relaxed">
-//             Responda a este teste rápido em poucos segundos para entender por onde a Mentto pode gerar mais impacto para a sua organização.
-//           </p>
-//         </div>
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...data, origem: "quiz-diagnostico" }),
+      });
+      if (!res.ok) throw new Error("Falha ao enviar o formulário");
 
-//         {/* Container do Quiz */}
-//         <div className="max-w-3xl mx-auto bg-white rounded-2xl p-6 md:p-10 shadow-lg border border-[#083D5F]/10 transition-all">
-//           {!isCompleted ? (
-//             <div>
-//               {/* Barra de Progresso */}
-//               <div className="flex items-center justify-between text-xs font-heading font-semibold text-[#083D5F]/70 mb-3">
-//                 <span>Pergunta {currentStep + 1} de {QUIZ_QUESTIONS.length}</span>
-//                 <span>{Math.round(((currentStep + 1) / QUIZ_QUESTIONS.length) * 100)}% concluído</span>
-//               </div>
-//               <div className="w-full h-2 bg-[#F3F1EB] rounded-full overflow-hidden mb-8">
-//                 <div
-//                   className="h-full bg-[#107F8D] transition-all duration-300 ease-out"
-//                   style={{ width: `${((currentStep + 1) / QUIZ_QUESTIONS.length) * 100}%` }}
-//                 />
-//               </div>
+      trackQuizEvent("quiz_contato", {
+        diagnostico: result.diagnostico,
+        solucao_indicada: result.solucaoIndicada,
+      });
+      setSubmitStatus("idle");
+      setStage("success");
+    } catch {
+      setSubmitStatus("error");
+    }
+  };
 
-//               {/* Título da Pergunta */}
-//               <h3 className="font-heading font-bold text-xl md:text-2xl text-[#083D5F] leading-snug mb-2">
-//                 {currentQuestion.title}
-//               </h3>
-//               {currentQuestion.subtitle && (
-//                 <p className="text-sm text-[#333]/70 mb-6">{currentQuestion.subtitle}</p>
-//               )}
+  return (
+    <section id="diagnostico-rapido" className="qz-section">
+      <div className="container-mentto">
+        <div className="qz-header">
+          <h2 className="qz-title">
+            Descubra qual a solução ideal para o seu momento
+          </h2>
+          <p className="qz-subtitle">
+            Responda a 6 perguntas rápidas e descubra por onde a Mentto pode
+            gerar mais impacto para a sua organização.
+          </p>
+        </div>
 
-//               {/* Lista de Opções */}
-//               <div className="space-y-3 mb-8">
-//                 {currentQuestion.options.map((option) => {
-//                   const isSelected = currentSelectionId === option.id;
-//                   return (
-//                     <button
-//                       key={option.id}
-//                       type="button"
-//                       onClick={() => handleSelectOption(option.id)}
-//                       className={`w-full text-left p-4 md:p-5 rounded-xl border-2 transition-all flex items-start justify-between gap-4 cursor-pointer ${isSelected
-//                         ? "border-[#107F8D] bg-[#107F8D]/5 shadow-sm"
-//                         : "border-gray-200 hover:border-[#107F8D]/40 bg-white hover:bg-gray-50/50"
-//                         }`}
-//                     >
-//                       <div className="flex-1">
-//                         <div className={`font-heading font-semibold text-base md:text-lg ${isSelected ? "text-[#107F8D]" : "text-[#083D5F]"}`}>
-//                           {option.text}
-//                         </div>
-//                         {option.description && (
-//                           <div className="mt-1 text-xs md:text-sm text-[#333]/70 leading-relaxed">
-//                             {option.description}
-//                           </div>
-//                         )}
-//                       </div>
-//                       <div className="pt-0.5">
-//                         <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${isSelected ? "border-[#107F8D] bg-[#107F8D] text-white" : "border-gray-300"
-//                           }`}>
-//                           {isSelected && <CheckCircle2 size={14} />}
-//                         </div>
-//                       </div>
-//                     </button>
-//                   );
-//                 })}
-//               </div>
+        {stage === "intro" && (
+          <div className="qz-card qz-card--intro">
+            <p className="qz-intro-tag">Mini diagnóstico</p>
+            <h3 className="qz-intro-title">
+              Entenda por onde a sua organização pode começar
+            </h3>
+            <ul className="qz-intro-list">
+              <li>
+                <Clock size={17} aria-hidden="true" />
+                <span>Leva menos de 1 minuto</span>
+              </li>
+              <li>
+                <ListChecks size={17} aria-hidden="true" />
+                <span>
+                  6 perguntas sobre o momento da sua organização
+                </span>
+              </li>
+              <li>
+                <Sparkles size={17} aria-hidden="true" />
+                <span>Resultado na hora, com uma dica prática</span>
+              </li>
+            </ul>
+            <button
+              type="button"
+              className="qz-btn qz-btn--yellow"
+              onClick={() => setStage("question")}
+            >
+              Começar diagnóstico
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
-//               {/* Botões de Ação */}
-//               <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-//                 <button
-//                   type="button"
-//                   onClick={handlePrev}
-//                   disabled={currentStep === 0}
-//                   className={`text-sm font-heading font-semibold px-4 py-2 rounded-lg transition-colors ${currentStep === 0
-//                     ? "opacity-0 pointer-events-none"
-//                     : "text-[#333]/70 hover:text-[#083D5F] hover:bg-gray-100"
-//                     }`}
-//                 >
-//                   Voltar
-//                 </button>
-//                 <button
-//                   type="button"
-//                   onClick={handleNext}
-//                   disabled={!currentSelectionId || isLoading}
-//                   className={`inline-flex items-center gap-2 font-heading font-semibold text-sm px-6 py-3 rounded-lg transition-all ${(currentSelectionId && !isLoading)
-//                     ? "bg-[#107F8D] text-white hover:brightness-110 shadow-md cursor-pointer"
-//                     : "bg-gray-200 text-gray-400 cursor-not-allowed"
-//                     }`}
-//                 >
-//                   {isLoading ? (
-//                     <>Analisando com IA... <Loader2 size={16} className="animate-spin" /></>
-//                   ) : currentStep === QUIZ_QUESTIONS.length - 1 ? (
-//                     <>Ver Resultado <ChevronRight size={16} /></>
-//                   ) : (
-//                     <>Próxima Pergunta <ChevronRight size={16} /></>
-//                   )}
-//                 </button>
-//               </div>
-//             </div>
-//           ) : (
-//             /* Tela de Resultado Recomendado */
-//             <div className="text-center py-4">
-//               <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#107F8D]/10 text-[#107F8D] mb-4">
-//                 <CheckCircle2 size={28} />
-//               </div>
-//               <span className="block text-xs font-heading font-semibold uppercase tracking-wider text-[#333]/60 mb-1">
-//                 Resultado do seu Diagnóstico Rápido
-//               </span>
-//               <h3 className="font-heading font-bold text-2xl md:text-3xl text-[#083D5F] mb-4">
-//                 Recomendação Ideal para Você:
-//               </h3>
+        {stage === "question" && (
+          <div className="qz-card">
+            <div className="qz-progress-head">
+              <span>
+                Pergunta {step + 1} de {QUIZ_TOTAL}
+              </span>
+              <span>{progressPct}% concluído</span>
+            </div>
+            <div
+              className="qz-progress-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPct}
+              aria-label="Progresso do diagnóstico"
+            >
+              <div
+                className="qz-progress-fill"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
 
-//               {/* Card da Recomendação */}
-//               <div className="text-left bg-[#F3F1EB] rounded-xl p-6 md:p-8 border-l-4 mb-8 shadow-sm" style={{ borderLeftColor: recommendation.badgeColor }}>
-//                 <div className="inline-block px-3 py-1 rounded text-xs font-heading font-bold uppercase tracking-wider mb-2" style={{ backgroundColor: recommendation.badgeColor, color: recommendation.textColor || '#fff' }}>
-//                   {recommendation.title.split(" — ")[0]}
-//                 </div>
-//                 <h4 className="font-heading font-bold text-xl text-[#083D5F] mb-1">
-//                   {recommendation.title}
-//                 </h4>
-//                 <p className="text-xs font-semibold text-[#107F8D] mb-3">{recommendation.tagline}</p>
-//                 <p className="text-sm md:text-base text-[#333]/80 leading-relaxed mb-4">
-//                   {recommendation.description}
-//                 </p>
-//                 <Link
-//                   href={recommendation.link}
-//                   className="inline-flex items-center gap-2 text-xs md:text-sm font-heading font-bold text-[#083D5F] hover:text-[#107F8D] transition-colors"
-//                 >
-//                   Conhecer detalhes desta solução <ArrowRight size={14} />
-//                 </Link>
-//               </div>
+            <h3
+              id={`qz-question-${currentQuestion.code}`}
+              className="qz-question-title"
+            >
+              {currentQuestion.title}
+            </h3>
+            <p className="qz-question-sub">
+              Selecione a opção que melhor descreve o seu momento.
+            </p>
 
-//               {/* Botões de Ação pós-resultado */}
-//               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-//                 <Link
-//                   href="#contato"
-//                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#FFC300] hover:brightness-95 text-[#333] font-heading font-semibold text-base px-8 py-3.5 rounded-lg transition-all shadow-sm"
-//                 >
-//                   Falar com especialista sobre este diagnóstico
-//                 </Link>
-//                 <button
-//                   type="button"
-//                   onClick={handleReset}
-//                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-[#333]/70 hover:text-[#083D5F] font-heading font-semibold text-sm px-5 py-3.5 rounded-lg border border-gray-300 hover:bg-gray-50 transition-all cursor-pointer"
-//                 >
-//                   <RotateCcw size={16} /> Refazer Teste
-//                 </button>
-//               </div>
-//             </div>
-//           )}
-//         </div>
-//       </div>
-//     </section>
-//   );
-// }
+            <div
+              className="qz-options"
+              role="radiogroup"
+              aria-labelledby={`qz-question-${currentQuestion.code}`}
+            >
+              {currentQuestion.options.map((option) => {
+                const isSelected = currentSelection === option.code;
+                return (
+                  <button
+                    key={option.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => handleSelect(option.code)}
+                    className={`qz-option${
+                      isSelected ? " qz-option--selected" : ""
+                    }`}
+                  >
+                    <span className="qz-option-text">
+                      <span className="qz-option-title">{option.title}</span>
+                      <span className="qz-option-desc">
+                        {option.description}
+                      </span>
+                    </span>
+                    <span
+                      className={`qz-radio${
+                        isSelected ? " qz-radio--selected" : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {isSelected && <span className="qz-radio-dot" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="qz-nav">
+              <button
+                type="button"
+                className="qz-back"
+                onClick={handlePrev}
+                disabled={step === 0}
+              >
+                <ChevronLeft size={16} aria-hidden="true" /> Voltar
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={!currentSelection}
+                className={`qz-btn ${
+                  isLastStep ? "qz-btn--yellow" : "qz-btn--teal"
+                }`}
+              >
+                {isLastStep ? "Ver resultado" : "Próxima pergunta"}
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {stage === "analyzing" && (
+          <div className="qz-card qz-card--narrow">
+            <div
+              className="qz-analyzing"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="qz-spinner" aria-hidden="true">
+                <Search size={22} />
+              </div>
+              <p className="qz-analyzing-title">
+                Analisando suas respostas...
+              </p>
+              <div className="qz-analyzing-line" aria-hidden="true">
+                <span />
+              </div>
+              <p className="qz-analyzing-sub">
+                Isso leva só alguns segundos
+              </p>
+            </div>
+          </div>
+        )}
+
+        {stage === "result" && result && (
+          <div className="qz-card">
+            <div className="qz-result">
+              <div className="qz-result-icon" aria-hidden="true">
+                <CheckCircle2 size={22} />
+              </div>
+              <span className="qz-result-eyebrow">
+                Resultado do seu diagnóstico rápido
+              </span>
+              <h3 className="qz-result-title">{result.title}</h3>
+              <p className="qz-result-text">{result.text}</p>
+
+              <div className="qz-tip">
+                <Lightbulb size={18} aria-hidden="true" />
+                <p>
+                  <strong>Dica:</strong> {result.tip.before}
+                  <strong>{result.tip.highlight}</strong>
+                  {result.tip.after}{" "}
+                  <Link href={result.tip.href} className="qz-tip-link">
+                    Saiba mais <ArrowRight size={12} aria-hidden="true" />
+                  </Link>
+                </p>
+              </div>
+
+              <div className="qz-form-section">
+                <h4 className="qz-form-title">{QUIZ_FORM_COPY.title}</h4>
+                <p className="qz-form-desc">{QUIZ_FORM_COPY.text}</p>
+
+                <form onSubmit={handleSubmit}>
+                  <div className="qz-form-grid">
+                    <label className="qz-label qz-field--full">
+                      <span className="qz-label-text">Nome</span>
+                      <input
+                        type="text"
+                        name="nome"
+                        placeholder="Seu nome"
+                        required
+                        className="qz-input"
+                      />
+                    </label>
+                    <label className="qz-label">
+                      <span className="qz-label-text">Organização</span>
+                      <input
+                        type="text"
+                        name="empresa"
+                        placeholder="Empresa ou instituição"
+                        className="qz-input"
+                      />
+                    </label>
+                    <label className="qz-label">
+                      <span className="qz-label-text">Cargo</span>
+                      <input
+                        type="text"
+                        name="cargo"
+                        placeholder="Seu cargo"
+                        className="qz-input"
+                      />
+                    </label>
+                    <label className="qz-label">
+                      <span className="qz-label-text">E-mail</span>
+                      <input
+                        type="email"
+                        name="email"
+                        placeholder="voce@empresa.com.br"
+                        required
+                        className="qz-input"
+                      />
+                    </label>
+                    <label className="qz-label">
+                      <span className="qz-label-text">WhatsApp</span>
+                      <input
+                        type="tel"
+                        name="telefone"
+                        placeholder="(00) 00000-0000"
+                        required
+                        className="qz-input"
+                      />
+                    </label>
+                    <label className="qz-label qz-field--full">
+                      <span className="qz-label-text">
+                        Quer contar mais sobre o seu momento? (opcional)
+                      </span>
+                      <textarea
+                        name="mensagem"
+                        rows={4}
+                        className="qz-input qz-textarea"
+                      />
+                    </label>
+                  </div>
+
+                  <input
+                    type="hidden"
+                    name="resultado"
+                    value={result.resultado}
+                  />
+                  <input
+                    type="hidden"
+                    name="solucao_indicada"
+                    value={result.solucaoIndicada}
+                  />
+                  <input
+                    type="hidden"
+                    name="respostas"
+                    value={formatRespostas(answers)}
+                  />
+                  <input
+                    type="hidden"
+                    name="diagnostico"
+                    value={result.diagnostico}
+                  />
+                  <input
+                    type="hidden"
+                    name="placar"
+                    value={formatPlacar(result.placar)}
+                  />
+
+                  <div className="qz-form-actions">
+                    <button
+                      type="submit"
+                      className="qz-btn qz-btn--yellow qz-btn--submit"
+                      disabled={submitStatus === "loading"}
+                    >
+                      {submitStatus === "loading"
+                        ? "Enviando..."
+                        : QUIZ_FORM_COPY.button}
+                    </button>
+                    <button
+                      type="button"
+                      className="qz-btn qz-btn--ghost"
+                      onClick={handleReset}
+                    >
+                      <RotateCcw size={14} aria-hidden="true" /> Refazer teste
+                    </button>
+                  </div>
+
+                  {submitStatus === "error" && (
+                    <p className="qz-error" role="alert">
+                      Algo deu errado. Tente novamente ou envie um e-mail para
+                      contato@mentto.com.br.
+                    </p>
+                  )}
+
+                  <p className="qz-form-disclaimer">
+                    {QUIZ_FORM_COPY.disclaimer}
+                  </p>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {stage === "success" && result && (
+          <div className="qz-card qz-card--success">
+            <div className="qz-success" role="status">
+              <div
+                className="qz-result-icon qz-success-icon"
+                aria-hidden="true"
+              >
+                <MailCheck size={22} />
+              </div>
+              <h3 className="qz-success-title">Pedido recebido!</h3>
+              <p className="qz-success-text">
+                Um especialista da Mentto vai entrar em contato em breve para
+                marcar a conversa sobre o seu diagnóstico.
+              </p>
+              <div className="qz-success-summary">
+                <span className="qz-success-summary-label">
+                  Seu diagnóstico
+                </span>
+                <strong className="qz-success-summary-value">
+                  {result.title}
+                </strong>
+              </div>
+              <div className="qz-success-actions">
+                <Link
+                  href="/#solucoes"
+                  className="qz-btn qz-btn--yellow"
+                >
+                  Conhecer as soluções da Mentto
+                </Link>
+                <button
+                  type="button"
+                  className="qz-btn qz-btn--ghost"
+                  onClick={handleReset}
+                >
+                  <RotateCcw size={14} aria-hidden="true" /> Refazer teste
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

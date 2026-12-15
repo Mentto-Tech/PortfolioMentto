@@ -322,21 +322,12 @@ export default function QuizDiagnostico() {
                         className="qz-input"
                       />
                     </label>
-                    <label className="qz-label">
+                    <label className="qz-label qz-field--full">
                       <span className="qz-label-text">Organização</span>
                       <input
                         type="text"
                         name="empresa"
                         placeholder="Empresa ou instituição"
-                        className="qz-input"
-                      />
-                    </label>
-                    <label className="qz-label">
-                      <span className="qz-label-text">Cargo</span>
-                      <input
-                        type="text"
-                        name="cargo"
-                        placeholder="Seu cargo"
                         className="qz-input"
                       />
                     </label>

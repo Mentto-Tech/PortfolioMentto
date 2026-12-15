@@ -66,7 +66,6 @@ export async function POST(req: Request) {
       email,
       telefone,
       empresa,
-      cargo,
       mensagem,
       tipo,
       origem,
@@ -102,7 +101,6 @@ export async function POST(req: Request) {
       const contatoLines = [
         `<strong>Nome:</strong> ${escapeHtml(nome)}`,
         `<strong>Organização:</strong> ${escapeHtml(empresa || "—")}`,
-        ...(cargo ? [`<strong>Cargo:</strong> ${escapeHtml(cargo)}`] : []),
         `<strong>E-mail:</strong> ${escapeHtml(email)}`,
         `<strong>WhatsApp:</strong> ${escapeHtml(telefone)}`,
         `<strong>Mensagem:</strong> ${escapeHtml(mensagem || "—")}`,

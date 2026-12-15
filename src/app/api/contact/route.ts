@@ -194,8 +194,8 @@ export async function POST(req: Request) {
               company: empresa || "",
               quiz_diagnostico: resultado || diagnostico || "Mini diagnóstico",
               quiz_solucao_indicada: solucao_indicada || "",
-              quiz_respostas: answerLines.join("\n"),
-              quiz_placar: scoreLines.join("\n"),
+              quiz_respostas: answerLines.join("; "),
+              quiz_placar: scoreLines.join("; "),
               quiz_mensagem: mensagem || "",
             }
           : {

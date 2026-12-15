@@ -795,9 +795,9 @@ export default function Home() {
       <Nav />
       <main>
         <Hero />
+        <QuizDiagnostico />
         <Logos />
         <OQueTrava />
-        <QuizDiagnostico />
         <MetodoRota />
         <PorOndeEntra />
         <PorQueMentto />

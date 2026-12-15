@@ -23,6 +23,10 @@ const RECIPIENTS = isProduction
   ? PRODUCTION_RECIPIENTS
   : [TEST_RECIPIENT];
 
+// Grupo do MailerLite que recebe os resultados do quiz.
+// Pode ser sobrescrito pela variável de ambiente MAILERLITE_QUIZ_GROUP_ID.
+const QUIZ_MAILERLITE_GROUP_ID = "206932672098862280";
+
 const QUIZ_QUESTION_LABELS: Record<string, string> = {
   P1: "Organização",
   P2: "Planejamento",
@@ -52,9 +56,9 @@ function formatQuizAnswers(respostas: unknown): string[] {
     .filter(Boolean)
     .map((line) => {
       const match = line.match(/^(P\d)\s*[–—-]\s*(.+)$/);
-      if (!match) return escapeHtml(line);
+      if (!match) return line;
       const label = QUIZ_QUESTION_LABELS[match[1]];
-      return `${match[1]}. ${label ? `${label}: ` : ""}${escapeHtml(match[2])}`;
+      return `${match[1]}. ${label ? `${label}: ` : ""}${match[2]}`;
     });
 }
 
@@ -78,6 +82,12 @@ export async function POST(req: Request) {
 
     const isQuiz = origem === "quiz-diagnostico";
 
+    const answerLines = isQuiz ? formatQuizAnswers(respostas) : [];
+    const scoreLines = String(placar ?? "")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
     const missingRequired =
       !nome || !email || !telefone || (!isQuiz && !empresa);
     if (missingRequired) {
@@ -90,13 +100,6 @@ export async function POST(req: Request) {
     if (isQuiz) {
       const organizacao = empresa || "Organização não informada";
       assunto = `Novo pedido de diagnóstico – ${resultado || diagnostico || "Mini diagnóstico"} – ${organizacao}`;
-
-      const answerLines = formatQuizAnswers(respostas);
-      const scoreLines = String(placar ?? "")
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .map((line) => escapeHtml(line));
 
       const contatoLines = [
         `<strong>Nome:</strong> ${escapeHtml(nome)}`,
@@ -120,10 +123,10 @@ export async function POST(req: Request) {
           </p>
 
           <h3 style="color:#083D5F;margin-bottom:8px">Respostas</h3>
-          <p style="margin-top:0;line-height:1.7">${answerLines.join("<br>")}</p>
+          <p style="margin-top:0;line-height:1.7">${answerLines.map(escapeHtml).join("<br>")}</p>
 
           <h3 style="color:#083D5F;margin-bottom:8px">Placar</h3>
-          <p style="margin-top:0;line-height:1.7">${scoreLines.join("<br>")}</p>
+          <p style="margin-top:0;line-height:1.7">${scoreLines.map(escapeHtml).join("<br>")}</p>
         </div>
       `;
     } else {
@@ -170,10 +173,37 @@ export async function POST(req: Request) {
     // Somente em produção — em teste não cria contato no CRM real.
     const mlKey = process.env.MAILERLITE_API_KEY;
     const mlGroup = process.env.MAILERLITE_GROUP_ID;
+    const mlQuizGroup =
+      process.env.MAILERLITE_QUIZ_GROUP_ID || QUIZ_MAILERLITE_GROUP_ID;
+    const mlGroups = [
+      mlGroup,
+      ...(isQuiz ? [mlQuizGroup] : []),
+    ].filter((group, index, arr): group is string =>
+      Boolean(group) && arr.indexOf(group) === index
+    );
     if (!isProduction) {
       console.info("[mailerlite] ignorado fora de produção");
-    } else if (mlKey && mlGroup) {
+    } else if (mlKey && mlGroups.length > 0) {
       try {
+        // No quiz, os campos vão exatamente como aparecem no e-mail de notificação:
+        // contato, diagnóstico, solução indicada, respostas e placar.
+        const fields = isQuiz
+          ? {
+              name: nome,
+              phone: telefone,
+              company: empresa || "",
+              quiz_diagnostico: resultado || diagnostico || "Mini diagnóstico",
+              quiz_solucao_indicada: solucao_indicada || "",
+              quiz_respostas: answerLines.join("\n"),
+              quiz_placar: scoreLines.join("\n"),
+              quiz_mensagem: mensagem || "",
+            }
+          : {
+              name: nome,
+              phone: telefone,
+              company: empresa || "",
+            };
+
         const mlRes = await fetch(`https://connect.mailerlite.com/api/subscribers`, {
           method: "POST",
           headers: {
@@ -182,12 +212,8 @@ export async function POST(req: Request) {
           },
           body: JSON.stringify({
             email,
-            fields: {
-              name: nome,
-              phone: telefone,
-              company: empresa || "",
-            },
-            groups: [mlGroup],
+            fields,
+            groups: mlGroups,
           }),
         });
         if (!mlRes.ok) {
@@ -198,7 +224,11 @@ export async function POST(req: Request) {
         console.error("[mailerlite]", mlErr);
       }
     } else {
-      console.warn("[mailerlite] variáveis não configuradas", { mlKey: !!mlKey, mlGroup: !!mlGroup });
+      console.warn("[mailerlite] variáveis não configuradas", {
+        mlKey: !!mlKey,
+        mlGroup: !!mlGroup,
+        mlQuizGroup: !!mlQuizGroup,
+      });
     }
 
     return NextResponse.json({ ok: true });
